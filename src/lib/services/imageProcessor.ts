@@ -3,6 +3,10 @@ import exifReader from "exif-reader";
 import path from "path";
 import fs from "fs/promises";
 
+// Prevent sharp/libvips from retaining large native image buffers in RAM
+sharp.cache(false);
+sharp.concurrency(1);
+
 export interface ProcessedImageMetadata {
   width: number;
   height: number;

@@ -9,6 +9,8 @@ module.exports = {
       autorestart: true,
       watch: false,
       max_memory_restart: "1500M",
+      exp_backoff_restart_delay: 100,
+      min_uptime: "5s",
       env: {
         NODE_ENV: "production",
         PORT: 3006,
