@@ -11,10 +11,28 @@ import {
   Eye,
   EyeOff,
   Edit,
+  Link as LinkIcon,
+  RefreshCw,
 } from "lucide-react";
 import { AlbumType } from "@prisma/client";
 import { NPC_DIVISIONS, normalizeNpcDivision } from "@/lib/academic-utils";
 import { showAlert } from "@/lib/sweetalert";
+import { apiUrl } from "@/lib/basepath";
+import {
+  getReadableAlbumDescription,
+  parseNewsDescription,
+  serializeNewsDescription,
+  News5W1H,
+} from "@/lib/news-utils";
+
+interface SmartFlowProjectOption {
+  id: string;
+  projectCode: string;
+  projectName: string;
+  academicYear: number;
+  divisionName: string;
+  departmentName?: string | null;
+}
 
 interface EditAlbumModalProps {
   isOpen: boolean;
@@ -31,6 +49,7 @@ interface EditAlbumFormData {
   albumType: AlbumType;
   divisionName: string;
   departmentName: string;
+  projectId: string;
   academicYear: number;
   semester: number;
   isPublic: boolean;
@@ -50,11 +69,36 @@ export function EditAlbumModal({
     albumType: AlbumType.ROUTINE,
     divisionName: "ฝ่ายบริหารทรัพยากร",
     departmentName: "",
+    projectId: "",
     academicYear: 2569,
     semester: 1,
     isPublic: true,
   });
+  const [structuredNews, setStructuredNews] = useState<News5W1H | null>(null);
+  const [projects, setProjects] = useState<SmartFlowProjectOption[]>([]);
+  const [isProjectsLoading, setIsProjectsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const loadProjects = async (forceSync = false) => {
+    setIsProjectsLoading(true);
+    try {
+      const res = await fetch(apiUrl(`/api/projects${forceSync ? "?sync=1" : ""}`));
+      const data = await res.json();
+      if (data.success && Array.isArray(data.projects)) {
+        setProjects(data.projects);
+      }
+    } catch (err) {
+      console.error("Failed to load projects in EditAlbumModal:", err);
+    } finally {
+      setIsProjectsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen) {
+      loadProjects(false);
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     if (album) {
@@ -66,13 +110,32 @@ export function EditAlbumModal({
         }
       }
 
+      const rawDesc = album.description || "";
+      const hasNewsTag = rawDesc.includes("<!--5W1H_NEWS_JSON:");
+      const meta = {
+        title: album.title || "",
+        eventDate: album.eventDate,
+        divisionName: normalizeNpcDivision(album.divisionName) || "",
+        departmentName: album.departmentName || "",
+      };
+
+      if (hasNewsTag) {
+        const parsed = parseNewsDescription(rawDesc, meta);
+        setStructuredNews(parsed.news);
+      } else {
+        setStructuredNews(null);
+      }
+
+      const cleanDesc = getReadableAlbumDescription(rawDesc, meta);
+
       setFormData({
         title: album.title || "",
-        description: album.description || "",
+        description: cleanDesc,
         eventDate: formattedDate || new Date().toISOString().split("T")[0],
         albumType: album.albumType || AlbumType.ROUTINE,
         divisionName: normalizeNpcDivision(album.divisionName) || "ฝ่ายบริหารทรัพยากร",
         departmentName: album.departmentName || "",
+        projectId: album.projectId || album.project?.id || "",
         academicYear: album.academicYear || 2569,
         semester: album.semester || 1,
         isPublic: typeof album.isPublic === "boolean" ? album.isPublic : true,
@@ -86,6 +149,12 @@ export function EditAlbumModal({
     (d) => d.divisionName === formData.divisionName
   );
 
+  const normalizedSelectedDiv = normalizeNpcDivision(formData.divisionName);
+  const divisionProjects = projects.filter(
+    (p) => normalizeNpcDivision(p.divisionName) === normalizedSelectedDiv
+  );
+  const displayedProjects = divisionProjects.length > 0 ? divisionProjects : projects;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.title.trim()) {
@@ -95,17 +164,21 @@ export function EditAlbumModal({
 
     setIsSubmitting(true);
     try {
-      const getClientBasePath = () => {
-        if (typeof window !== "undefined") {
-          return window.location.pathname.startsWith("/npc_photosync") ? "/npc_photosync" : "";
-        }
-        return "";
+      const finalDescription = structuredNews
+        ? serializeNewsDescription(structuredNews, formData.description)
+        : formData.description;
+
+      const payload = {
+        ...formData,
+        description: finalDescription,
+        projectId:
+          formData.albumType === AlbumType.PROJECT ? formData.projectId || null : null,
       };
 
-      const res = await fetch(`${getClientBasePath()}/api/admin/albums/${album.id}`, {
+      const res = await fetch(apiUrl(`/api/admin/albums/${album.id}`), {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json();
@@ -284,7 +357,7 @@ export function EditAlbumModal({
             </div>
           </div>
 
-          {/* Division & Department */}
+          {/* Division & Department OR SmartFlow Project */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label className="text-purple-200 font-semibold flex items-center gap-1.5">
@@ -296,10 +369,15 @@ export function EditAlbumModal({
                 onChange={(e) => {
                   const newDiv = e.target.value;
                   const firstDept = departments.find((d) => d.divisionName === newDiv)?.name || "";
+                  const currentProj = projects.find((p) => p.id === formData.projectId);
+                  const keepProject =
+                    currentProj &&
+                    normalizeNpcDivision(currentProj.divisionName) === normalizeNpcDivision(newDiv);
                   setFormData({
                     ...formData,
                     divisionName: newDiv,
                     departmentName: firstDept,
+                    projectId: keepProject ? formData.projectId : "",
                   });
                 }}
                 className="w-full rounded-2xl border border-purple-800/50 bg-[#1A0E44] px-3.5 py-2.5 text-white focus:border-pink-500 focus:outline-none"
@@ -312,23 +390,70 @@ export function EditAlbumModal({
               </select>
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-purple-200 font-semibold">แผนกวิชา / งาน</label>
-              <select
-                value={formData.departmentName}
-                onChange={(e) => setFormData({ ...formData, departmentName: e.target.value })}
-                className="w-full rounded-2xl border border-purple-800/50 bg-[#1A0E44] px-3.5 py-2.5 text-white focus:border-pink-500 focus:outline-none"
-              >
-                <option value="" className="bg-[#140A32]">
-                  -- ไม่ระบุแผนกวิชา --
-                </option>
-                {filteredDepartments.map((dept) => (
-                  <option key={dept.id || dept.name} value={dept.name} className="bg-[#140A32]">
-                    {dept.name}
+            {formData.albumType === AlbumType.PROJECT ? (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-cyan-300 font-semibold flex items-center gap-1.5">
+                    <LinkIcon className="h-3.5 w-3.5 text-cyan-400" />
+                    <span>
+                      ชื่อโครงการที่ต้องการผูก ({displayedProjects.length})
+                    </span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => loadProjects(true)}
+                    disabled={isProjectsLoading}
+                    className="inline-flex items-center gap-1 text-[10px] text-cyan-300 hover:text-white disabled:opacity-50"
+                    title="ซิงค์รายชื่อโครงการล่าสุดจาก SmartFlow"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${isProjectsLoading ? "animate-spin" : ""}`} />
+                    <span>ซิงค์</span>
+                  </button>
+                </div>
+                <select
+                  value={formData.projectId}
+                  onChange={(e) => {
+                    const selectedProjId = e.target.value;
+                    const proj = projects.find((p) => p.id === selectedProjId);
+                    setFormData({
+                      ...formData,
+                      projectId: selectedProjId,
+                      ...(proj?.departmentName ? { departmentName: proj.departmentName } : {}),
+                    });
+                  }}
+                  className="w-full rounded-2xl border border-cyan-500/50 bg-[#142048] px-3.5 py-2.5 text-white focus:border-cyan-400 focus:outline-none"
+                >
+                  <option value="" className="bg-[#140A32]">
+                    {isProjectsLoading
+                      ? "-- กำลังโหลดรายชื่อโครงการ... --"
+                      : "-- เลือกโครงการตามแผนงาน (SmartFlow) --"}
                   </option>
-                ))}
-              </select>
-            </div>
+                  {displayedProjects.map((proj) => (
+                    <option key={proj.id} value={proj.id} className="bg-[#140A32]">
+                      [{proj.projectCode}] {proj.projectName} ({proj.academicYear})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <label className="text-purple-200 font-semibold">แผนกวิชา / งาน</label>
+                <select
+                  value={formData.departmentName}
+                  onChange={(e) => setFormData({ ...formData, departmentName: e.target.value })}
+                  className="w-full rounded-2xl border border-purple-800/50 bg-[#1A0E44] px-3.5 py-2.5 text-white focus:border-pink-500 focus:outline-none"
+                >
+                  <option value="" className="bg-[#140A32]">
+                    -- ไม่ระบุแผนกวิชา --
+                  </option>
+                  {filteredDepartments.map((dept) => (
+                    <option key={dept.id || dept.name} value={dept.name} className="bg-[#140A32]">
+                      {dept.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
           {/* Footer Buttons */}

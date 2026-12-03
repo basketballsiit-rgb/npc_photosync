@@ -55,6 +55,7 @@ import { ManagePhotosModal } from "@/components/admin/ManagePhotosModal";
 import { NewsletterStudio } from "@/components/admin/NewsletterStudio";
 import { TrashManager } from "@/components/admin/TrashManager";
 import { getClientBasePath, apiUrl } from "@/lib/basepath";
+import { getReadableAlbumDescription } from "@/lib/news-utils";
 
 interface AdminStats {
   totalAlbums: number;
@@ -2408,11 +2409,19 @@ export default function AdminPage() {
                             <div className="font-bold text-white text-xs line-clamp-1" title={album.title}>
                               {album.title}
                             </div>
-                            {album.description && (
-                              <p className="text-[11px] text-purple-300/70 line-clamp-1 mt-0.5">
-                                {album.description}
-                              </p>
-                            )}
+                            {(() => {
+                              const readableDesc = getReadableAlbumDescription(album.description, {
+                                title: album.title,
+                                eventDate: album.eventDate,
+                                divisionName: album.divisionName,
+                                departmentName: album.departmentName,
+                              });
+                              return readableDesc ? (
+                                <p className="text-[11px] text-purple-300/70 line-clamp-1 mt-0.5" title={readableDesc}>
+                                  {readableDesc}
+                                </p>
+                              ) : null;
+                            })()}
                           </td>
 
                           {/* Album Type & Project linkage */}

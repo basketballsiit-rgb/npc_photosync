@@ -327,3 +327,40 @@ ${albumUrl}
 
 #วิทยาลัยสารพัดช่างน่าน #NPCPhotoSync #อาชีวศึกษา #เรียนดีมีความสุข`;
 }
+
+/**
+ * Extracts a clean, human-readable description from album.description,
+ * stripping any embedded <!--5W1H_NEWS_JSON:...--> tag.
+ */
+export function getReadableAlbumDescription(
+  description?: string | null,
+  fallbackMeta?: {
+    title?: string;
+    eventDate?: string | Date;
+    divisionName?: string;
+    departmentName?: string;
+  }
+): string {
+  if (!description || !description.trim()) return "";
+
+  const raw = description.trim();
+  const startIdx = raw.indexOf(TAG_START);
+  const endIdx = raw.indexOf(TAG_END);
+
+  if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
+    const cleanText = (raw.slice(0, startIdx) + raw.slice(endIdx + TAG_END.length)).trim();
+    if (cleanText) return cleanText;
+
+    const { news, fullText } = parseNewsDescription(raw, fallbackMeta);
+    if (fullText && !fullText.includes(TAG_START)) {
+      return fullText.trim();
+    }
+
+    const parts = [news.what, news.where, news.when, news.who, news.why]
+      .map((s) => (s || "").trim())
+      .filter(Boolean);
+    return parts.join(" • ");
+  }
+
+  return raw;
+}
