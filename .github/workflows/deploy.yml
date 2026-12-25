@@ -111,7 +111,6 @@ jobs:
 
           echo "Using PM2 command: $PM2_CMD"
           $PM2_CMD delete npc_photosync 2>/dev/null || true
-          pkill -f "next start -p 3006" 2>/dev/null || true
           fuser -k 3006/tcp 2>/dev/null || true
           lsof -ti:3006 | xargs kill -9 2>/dev/null || true
           sleep 2
