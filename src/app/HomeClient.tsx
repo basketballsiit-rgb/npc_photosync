@@ -14,6 +14,8 @@ import {
   ExternalLink,
   AlertCircle,
   RefreshCw,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import Link from "next/link";
 import { getAcademicTermInfo } from "@/lib/academic-utils";
@@ -35,6 +37,9 @@ export default function HomePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [totalCount, setTotalCount] = useState(0);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(24);
+  const [totalPages, setTotalPages] = useState(1);
   const [selectedAlbumToLink, setSelectedAlbumToLink] = useState<AlbumCardData | null>(null);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
 
@@ -60,6 +65,8 @@ export default function HomePage() {
         params.set("departmentName", filters.departmentName);
       }
       params.set("sortBy", "latest");
+      params.set("page", String(currentPage));
+      params.set("limit", String(itemsPerPage));
 
       const res = await fetch(apiUrl(`/api/albums?${params.toString()}`), {
         cache: "no-store",
@@ -74,6 +81,7 @@ export default function HomePage() {
       if (data.success && Array.isArray(data.data)) {
         setAlbums(data.data);
         setTotalCount(data.pagination?.total ?? data.data.length);
+        setTotalPages(Math.max(1, data.pagination?.totalPages ?? 1));
         setFetchError(null);
       } else {
         throw new Error(data.error || "รูปแบบข้อมูลจากระบบไม่ถูกต้อง");
@@ -91,7 +99,7 @@ export default function HomePage() {
     } finally {
       setIsLoading(false);
     }
-  }, [filters]);
+  }, [filters, currentPage, itemsPerPage]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -131,7 +139,17 @@ export default function HomePage() {
   }, []);
 
   const handleFilterChange = (newFilters: Partial<FilterState>) => {
+    setCurrentPage(1);
     setFilters((prev) => ({ ...prev, ...newFilters }));
+  };
+
+  const handlePageChange = (nextPage: number) => {
+    const clamped = Math.max(1, Math.min(totalPages, nextPage));
+    if (clamped === currentPage) return;
+    setCurrentPage(clamped);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 260, behavior: "smooth" });
+    }
   };
 
   const handleLinkSuccess = () => {
@@ -215,7 +233,8 @@ export default function HomePage() {
                 ไม่พบข้อมูลอัลบั้มที่ตรงกับเงื่อนไขการค้นหา คุณสามารถลองล้างตัวกรองหรือสร้างอัลบั้มใหม่ได้ทันที
               </p>
               <button
-                onClick={() =>
+                onClick={() => {
+                  setCurrentPage(1);
                   setFilters({
                     search: "",
                     albumType: "ALL",
@@ -223,25 +242,119 @@ export default function HomePage() {
                     semester: "ALL",
                     divisionName: "ALL",
                     departmentName: "ALL",
-                  })
-                }
+                  });
+                }}
                 className="rounded-full border border-purple-700/60 bg-[#1E0F4B] px-5 py-2.5 text-xs font-semibold text-purple-200 hover:bg-[#281464] hover:text-white transition-all shadow-md"
               >
                 ล้างตัวกรองทั้งหมด
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
-              {albums.map((album) => (
-                <AlbumCard
-                  key={album.id}
-                  album={album}
-                  onRetroactiveLinkClick={(target) =>
-                    setSelectedAlbumToLink(target)
-                  }
-                />
-              ))}
-            </div>
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
+                {albums.map((album) => (
+                  <AlbumCard
+                    key={album.id}
+                    album={album}
+                    onRetroactiveLinkClick={(target) =>
+                      setSelectedAlbumToLink(target)
+                    }
+                  />
+                ))}
+              </div>
+
+              {/* Pagination & Items Per Page Controls */}
+              {totalCount > 0 && (
+                <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-4 rounded-2xl border border-purple-800/40 bg-[#140A32]/75 px-4 py-3.5 text-xs text-purple-200 backdrop-blur-md">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="text-purple-300/90">
+                      แสดงลำดับที่{" "}
+                      <span className="font-bold text-white">
+                        {(currentPage - 1) * itemsPerPage + 1}
+                      </span>
+                      –
+                      <span className="font-bold text-white">
+                        {Math.min(currentPage * itemsPerPage, totalCount)}
+                      </span>{" "}
+                      จากทั้งหมด{" "}
+                      <span className="font-bold text-pink-400">{totalCount}</span>{" "}
+                      อัลบั้ม
+                    </span>
+
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-purple-400">แสดงหน้าละ:</span>
+                      <select
+                        value={itemsPerPage}
+                        onChange={(e) => {
+                          setItemsPerPage(parseInt(e.target.value, 10));
+                          setCurrentPage(1);
+                        }}
+                        className="rounded-lg border border-purple-700/60 bg-[#1E0F4B] px-2 py-1 text-xs font-semibold text-white focus:border-pink-500 focus:outline-none"
+                      >
+                        <option value={24}>24 อัลบั้ม</option>
+                        <option value={48}>48 อัลบั้ม</option>
+                        <option value={100}>100 อัลบั้ม</option>
+                        <option value={200}>ทั้งหมด (สูงสุด 200)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {totalPages > 1 && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handlePageChange(currentPage - 1)}
+                        disabled={currentPage <= 1}
+                        className="inline-flex items-center gap-1 rounded-xl border border-purple-700/50 bg-[#1E0F4B] px-3 py-1.5 font-semibold text-purple-200 hover:bg-[#2A1666] hover:text-white disabled:opacity-40 disabled:pointer-events-none transition-all"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                        <span>ก่อนหน้า</span>
+                      </button>
+
+                      <div className="flex items-center gap-1">
+                        {Array.from({ length: totalPages }, (_, idx) => idx + 1)
+                          .filter((p) => {
+                            if (totalPages <= 7) return true;
+                            return (
+                              p === 1 ||
+                              p === totalPages ||
+                              Math.abs(p - currentPage) <= 1
+                            );
+                          })
+                          .map((p, idx, arr) => (
+                            <React.Fragment key={p}>
+                              {idx > 0 && arr[idx - 1] !== p - 1 && (
+                                <span className="px-1 text-purple-400">…</span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handlePageChange(p)}
+                                className={`min-w-[32px] h-8 rounded-xl px-2 font-bold transition-all ${
+                                  p === currentPage
+                                    ? "bg-gradient-to-r from-pink-500 to-purple-600 text-white shadow-md shadow-pink-500/30"
+                                    : "border border-purple-800/50 bg-[#1A0E44] text-purple-300 hover:bg-[#281663] hover:text-white"
+                                }`}
+                              >
+                                {p}
+                              </button>
+                            </React.Fragment>
+                          ))}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handlePageChange(currentPage + 1)}
+                        disabled={currentPage >= totalPages}
+                        className="inline-flex items-center gap-1 rounded-xl border border-purple-700/50 bg-[#1E0F4B] px-3 py-1.5 font-semibold text-purple-200 hover:bg-[#2A1666] hover:text-white disabled:opacity-40 disabled:pointer-events-none transition-all"
+                      >
+                        <span>ถัดไป</span>
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
           )}
         </section>
       </main>
