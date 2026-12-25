@@ -111,16 +111,25 @@ jobs:
 
           echo "Using PM2 command: $PM2_CMD"
           $PM2_CMD delete npc_photosync 2>/dev/null || true
-          sleep 2
+          pkill -f "next start -p 3006" 2>/dev/null || true
           fuser -k 3006/tcp 2>/dev/null || true
+          lsof -ti:3006 | xargs kill -9 2>/dev/null || true
+          sleep 2
           $PM2_CMD start ecosystem.config.js || $PM2_CMD start npm --name npc_photosync -- start
           $PM2_CMD save
 
           # รีโหลด Nginx Reverse Proxy (ไม่เขียนทับไฟล์คอนฟิกเซิร์ฟเวอร์โดยพลการ)
           nginx -t 2>/dev/null && (nginx -s reload 2>/dev/null || systemctl reload nginx 2>/dev/null || true)
 
-          # รอให้ Next.js เริ่มต้นการทำงาน
-          sleep 8
+          # รอให้ Next.js เริ่มต้นการทำงานจนกว่าจะตอบ 200 (สูงสุด 30 วินาที)
+          for i in $(seq 1 15); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 2 http://127.0.0.1:3006/npc_photosync || echo "000")
+            echo "Healthcheck attempt $i: HTTP $STATUS"
+            if [ "$STATUS" = "200" ]; then
+              break
+            fi
+            sleep 2
+          done
 
           echo "=== PM2 STATUS ==="
           $PM2_CMD status
