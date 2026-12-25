@@ -71,10 +71,9 @@ export async function GET(
     const thumbPath = path.resolve(thumbsDir, `${media.id}.webp`);
     const reportPath = path.resolve(reportDir, `${media.id}.jpg`);
 
-    // Helper: auto-heal thumbnail / report from original file or Google Drive
-    const autoHealFromSources = async () => {
+    // Helper 1: auto-heal thumbnail ONLY on local disk (~35 KB) — never writes report/original to disk
+    const autoHealThumb = async () => {
       await fs.mkdir(thumbsDir, { recursive: true });
-      await fs.mkdir(reportDir, { recursive: true });
 
       // 1. Check if thumbnail exists at an older path (e.g. from previous album before move)
       if (media.thumbnailWebpUrl && media.thumbnailWebpUrl.startsWith("/uploads/")) {
@@ -83,22 +82,12 @@ export async function GET(
         if (existsSync(altThumbPath) && !existsSync(thumbPath)) {
           try {
             await fs.copyFile(altThumbPath, thumbPath);
+            return;
           } catch {}
         }
       }
 
-      // 2. Check if report JPG exists at an older path
-      if (media.reportReadyJpgUrl && media.reportReadyJpgUrl.startsWith("/uploads/")) {
-        const oldReportRel = media.reportReadyJpgUrl.replace(/^\/uploads\//, "");
-        const altReportPath = path.resolve(baseUploadPath, oldReportRel);
-        if (existsSync(altReportPath) && !existsSync(reportPath)) {
-          try {
-            await fs.copyFile(altReportPath, reportPath);
-          } catch {}
-        }
-      }
-
-      // 3. Check if local original master is on disk
+      // 2. Check if local original master is on disk (e.g. Drive-failure fallback or legacy file)
       const originalDir = path.resolve(baseUploadPath, "original", albumCode);
       const possibleExts = [path.extname(media.fileName || ""), ".jpg", ".jpeg", ".png", ".webp", ".heic"].filter(Boolean);
       for (const e of possibleExts) {
@@ -106,49 +95,82 @@ export async function GET(
         if (existsSync(localOrig)) {
           try {
             const origBuf = await fs.readFile(localOrig);
-            if (!existsSync(thumbPath)) {
-              const tb = await sharp(origBuf).rotate().resize({ width: 600, fit: "inside", withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
-              await fs.writeFile(thumbPath, tb);
-            }
-            if (!existsSync(reportPath)) {
-              const rb = await sharp(origBuf).rotate().resize({ width: 1920, height: 1920, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 85, progressive: true }).toBuffer();
-              await fs.writeFile(reportPath, rb);
-            }
+            const tb = await sharp(origBuf).rotate().resize({ width: 600, fit: "inside", withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
+            await fs.writeFile(thumbPath, tb);
             return;
           } catch {}
         }
       }
 
-      // 4. Check if Google Drive file is available to restore missing local files
+      // 3. Restore missing thumbnail from Google Drive (without saving original/report locally)
       if (media.driveFileId && !media.driveFileId.startsWith("mock_") && !media.driveFileId.startsWith("err_") && !media.driveFileId.startsWith("drive_")) {
         try {
           const driveStream = await getOriginalFileStream(media.driveFileId);
           const driveBuf = await streamToBuffer(driveStream);
           if (driveBuf && driveBuf.length > 0) {
-            if (!existsSync(thumbPath)) {
-              const tb = await sharp(driveBuf).rotate().resize({ width: 600, fit: "inside", withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
-              await fs.writeFile(thumbPath, tb);
-            }
-            if (!existsSync(reportPath)) {
-              const rb = await sharp(driveBuf).rotate().resize({ width: 1920, height: 1920, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 85, progressive: true }).toBuffer();
-              await fs.writeFile(reportPath, rb);
-            }
-            // Also restore original master locally
-            const targetOrig = path.join(originalDir, `${media.id}${possibleExts[0] || ".jpg"}`);
-            await fs.mkdir(originalDir, { recursive: true });
-            if (!existsSync(targetOrig)) {
-              await fs.writeFile(targetOrig, driveBuf);
-            }
+            const tb = await sharp(driveBuf).rotate().resize({ width: 600, fit: "inside", withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
+            await fs.writeFile(thumbPath, tb);
           }
         } catch (healErr) {
-          console.warn(`[ImageProxy] Auto-heal from Google Drive skipped for ${media.id}:`, healErr);
+          console.warn(`[ImageProxy] Auto-heal thumb from Google Drive skipped for ${media.id}:`, healErr);
         }
       }
     };
 
+    // Helper 2: resolve HD Report buffer in memory (local cache -> local original -> Google Drive -> local thumb)
+    const resolveReportBuffer = async (): Promise<Buffer | null> => {
+      if (existsSync(reportPath)) {
+        return await fs.readFile(reportPath);
+      }
+
+      // Check local original fallback if present
+      const originalDir = path.resolve(baseUploadPath, "original", albumCode);
+      const possibleExts = [path.extname(media.fileName || ""), ".jpg", ".jpeg", ".png", ".webp", ".heic"].filter(Boolean);
+      for (const e of possibleExts) {
+        const localOrig = path.join(originalDir, `${media.id}${e.startsWith(".") ? e : "." + e}`);
+        if (existsSync(localOrig)) {
+          try {
+            const origBuf = await fs.readFile(localOrig);
+            return await sharp(origBuf)
+              .rotate()
+              .resize({ width: 1920, height: 1920, fit: "inside", withoutEnlargement: true })
+              .jpeg({ quality: 85, progressive: true, mozjpeg: true })
+              .toBuffer();
+          } catch {}
+        }
+      }
+
+      // Stream from Google Drive and resize in-memory without writing to server disk
+      if (media.driveFileId && !media.driveFileId.startsWith("mock_") && !media.driveFileId.startsWith("err_") && !media.driveFileId.startsWith("drive_")) {
+        try {
+          const driveStream = await getOriginalFileStream(media.driveFileId);
+          const driveBuf = await streamToBuffer(driveStream);
+          if (driveBuf && driveBuf.length > 0) {
+            return await sharp(driveBuf)
+              .rotate()
+              .resize({ width: 1920, height: 1920, fit: "inside", withoutEnlargement: true })
+              .jpeg({ quality: 85, progressive: true, mozjpeg: true })
+              .toBuffer();
+          }
+        } catch (driveErr) {
+          console.warn(`[ImageProxy] Report resize from Google Drive failed for ${media.id}:`, driveErr);
+        }
+      }
+
+      // Last resort: local thumbnail
+      if (existsSync(thumbPath)) {
+        try {
+          const thumbBuf = await fs.readFile(thumbPath);
+          return await sharp(thumbBuf).jpeg({ quality: 85 }).toBuffer();
+        } catch {}
+      }
+
+      return null;
+    };
+
     if (type === "thumb") {
       if (!existsSync(thumbPath)) {
-        await autoHealFromSources();
+        await autoHealThumb();
       }
 
       if (existsSync(thumbPath)) {
@@ -163,12 +185,8 @@ export async function GET(
         });
       }
     } else if (type === "watermark") {
-      if (!existsSync(reportPath)) {
-        await autoHealFromSources();
-      }
-
-      if (existsSync(reportPath)) {
-        const reportBuf = await fs.readFile(reportPath);
+      const reportBuf = await resolveReportBuffer();
+      if (reportBuf) {
         const watermarkedBuf = await generateWatermarkedBuffer(reportBuf);
         return new NextResponse(new Uint8Array(watermarkedBuf), {
           headers: {
@@ -231,13 +249,9 @@ export async function GET(
       }
     }
 
-    // Default: Report-ready HD JPEG
-    if (!existsSync(reportPath)) {
-      await autoHealFromSources();
-    }
-
-    if (existsSync(reportPath)) {
-      const fileBuf = await fs.readFile(reportPath);
+    // Default: Report-ready HD JPEG (resolved in memory from Drive/cache without writing to disk)
+    const fileBuf = await resolveReportBuffer();
+    if (fileBuf) {
       return new NextResponse(new Uint8Array(fileBuf), {
         headers: {
           ...corsHeaders,

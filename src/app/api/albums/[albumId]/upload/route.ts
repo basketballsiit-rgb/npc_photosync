@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import crypto from "crypto";
-import { processAndSaveImage } from "@/lib/services/imageProcessor";
+import { processAndSaveImage, saveOriginalFallback } from "@/lib/services/imageProcessor";
 import { uploadOriginalToDrive, ensureAlbumDriveFolder } from "@/lib/services/googleDriveService";
 import { analyzeActivityPhoto } from "@/lib/services/geminiVisionService";
 import { sendNewAlbumFlexMessage } from "@/lib/services/lineNotifyService";
@@ -95,7 +95,7 @@ export async function POST(
       const fileSize = BigInt(fileBuffer.length);
       addedSizeBytes += fileSize;
 
-      // 1. Image Processing Pipeline (Thumbnail WebP, Report-Ready HD JPG, and 100% Original Local Master)
+      // 1. Image Processing Pipeline (Thumbnail WebP saved locally; Original & Report served from Google Drive)
       const processed = await processAndSaveImage(fileBuffer, {
         albumCode: album.albumCode,
         mediaId,
@@ -104,7 +104,13 @@ export async function POST(
 
       // 2. Upload Original Master Photo to Google Shared Drive
       let driveFileId = `drive_${mediaId}`;
-      if (driveFolderId) {
+      let uploadedToDrive = false;
+      if (
+        driveFolderId &&
+        !driveFolderId.startsWith("mock_") &&
+        !driveFolderId.startsWith("err_") &&
+        !driveFolderId.startsWith("pending_")
+      ) {
         try {
           const driveResult = await uploadOriginalToDrive(
             fileBuffer,
@@ -112,13 +118,29 @@ export async function POST(
             file.type,
             driveFolderId
           );
-          driveFileId = driveResult.driveFileId;
+          if (
+            driveResult.driveFileId &&
+            !driveResult.driveFileId.startsWith("mock_") &&
+            !driveResult.driveFileId.startsWith("err_")
+          ) {
+            driveFileId = driveResult.driveFileId;
+            uploadedToDrive = true;
+          }
         } catch (driveErr: any) {
           console.warn(
-            "Failed to upload to Google Drive, using local fallback ID:",
+            "Failed to upload to Google Drive, falling back to local original storage:",
             driveErr?.response?.data || driveErr?.message || driveErr
           );
         }
+      }
+
+      // Safety fallback: if Google Drive upload did not succeed, keep untouched original locally so no photo is lost
+      if (!uploadedToDrive) {
+        await saveOriginalFallback(fileBuffer, {
+          albumCode: album.albumCode,
+          mediaId,
+          originalFileName: file.name,
+        });
       }
 
       // 3. AI Vision Tagging & Caption (Run for the first 3 photos of the album to avoid API timeouts and rate limits)

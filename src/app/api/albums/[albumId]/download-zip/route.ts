@@ -7,6 +7,17 @@ import fs from "fs/promises";
 import { existsSync } from "fs";
 import { generateWatermarkedBuffer } from "@/lib/services/imageProcessor";
 import { getOriginalFileStream } from "@/lib/services/googleDriveService";
+import sharp from "sharp";
+
+sharp.cache(false);
+
+async function streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks);
+}
 
 export async function POST(
   req: NextRequest,
@@ -95,7 +106,8 @@ export async function POST(
             quality === "original" &&
             file.driveFileId &&
             !file.driveFileId.startsWith("mock_") &&
-            !file.driveFileId.startsWith("err_")
+            !file.driveFileId.startsWith("err_") &&
+            !file.driveFileId.startsWith("drive_")
           ) {
             try {
               const stream = await getOriginalFileStream(file.driveFileId);
@@ -106,11 +118,52 @@ export async function POST(
             }
           }
 
-          // 2. Resolve image buffer from local disk or remote URL (e.g. mock/seed or CDN)
+          // 3. Resolve image buffer from local report cache -> local original -> Google Drive -> local thumb
           let imgBuffer: Buffer | null = null;
           if (existsSync(reportPath)) {
             imgBuffer = await fs.readFile(reportPath);
-          } else if (file.reportReadyJpgUrl && file.reportReadyJpgUrl.startsWith("http")) {
+          } else {
+            // Check local original fallback if present
+            const originalDir = path.resolve(baseUploadPath, "original", album.albumCode);
+            const fileExt = path.extname(file.fileName || "");
+            const possibleExts = Array.from(new Set([fileExt, ".jpg", ".jpeg", ".png", ".webp", ".heic"].filter(Boolean)));
+            for (const ext of possibleExts) {
+              const localOriginalPath = path.join(originalDir, `${file.id}${ext.startsWith(".") ? ext : "." + ext}`);
+              if (existsSync(localOriginalPath)) {
+                const origBuf = await fs.readFile(localOriginalPath);
+                imgBuffer = await sharp(origBuf)
+                  .rotate()
+                  .resize({ width: 1920, height: 1920, fit: "inside", withoutEnlargement: true })
+                  .jpeg({ quality: 85, progressive: true, mozjpeg: true })
+                  .toBuffer();
+                break;
+              }
+            }
+          }
+
+          if (
+            !imgBuffer &&
+            file.driveFileId &&
+            !file.driveFileId.startsWith("mock_") &&
+            !file.driveFileId.startsWith("err_") &&
+            !file.driveFileId.startsWith("drive_")
+          ) {
+            try {
+              const driveStream = await getOriginalFileStream(file.driveFileId);
+              const driveBuf = await streamToBuffer(driveStream);
+              if (driveBuf.length > 0) {
+                imgBuffer = await sharp(driveBuf)
+                  .rotate()
+                  .resize({ width: 1920, height: 1920, fit: "inside", withoutEnlargement: true })
+                  .jpeg({ quality: 85, progressive: true, mozjpeg: true })
+                  .toBuffer();
+              }
+            } catch (driveErr) {
+              console.warn(`Could not fetch Drive image for ZIP (${file.fileName}):`, driveErr);
+            }
+          }
+
+          if (!imgBuffer && file.reportReadyJpgUrl && file.reportReadyJpgUrl.startsWith("http")) {
             try {
               const res = await fetch(file.reportReadyJpgUrl);
               if (res.ok) {

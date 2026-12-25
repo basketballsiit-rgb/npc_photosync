@@ -14,7 +14,7 @@ export interface ProcessedImageMetadata {
   cameraModel?: string;
   thumbnailBuffer: Buffer;
   thumbnailUrl: string;
-  reportBuffer: Buffer;
+  reportBuffer?: Buffer;
   reportReadyUrl: string;
   originalUrl?: string;
 }
@@ -96,18 +96,6 @@ export async function processAndSaveImage(
     .webp({ quality: 80, effort: 4 })
     .toBuffer();
 
-  // 3. Generate Report-Ready HD Image (JPG, max 1920x1920, quality 85, progressive)
-  const reportBuffer = await image
-    .clone()
-    .resize({
-      width: 1920,
-      height: 1920,
-      withoutEnlargement: true,
-      fit: "inside",
-    })
-    .jpeg({ quality: 85, progressive: true, mozjpeg: true })
-    .toBuffer();
-
   // Inspect true camera original dimensions (after auto-rotation)
   let width = rawMetadata.width || 1920;
   let height = rawMetadata.height || 1080;
@@ -116,29 +104,16 @@ export async function processAndSaveImage(
     height = rawMetadata.width || 1920;
   }
 
-  // 4. Ensure directories exist on disk (thumbs, report, and 100% untouched original)
+  // 3. Persist ONLY Thumbnail WebP on local disk (~30-50 KB) to minimize server disk usage.
+  // Original & HD Report images are served on-demand from Google Drive via /api/v1/image-proxy.
   const thumbsDir = path.resolve(baseStorage, "thumbs", albumCode);
-  const reportDir = path.resolve(baseStorage, "report", albumCode);
-  const originalDir = path.resolve(baseStorage, "original", albumCode);
-
   await fs.mkdir(thumbsDir, { recursive: true });
-  await fs.mkdir(reportDir, { recursive: true });
-  await fs.mkdir(originalDir, { recursive: true });
 
   const thumbFilePath = path.join(thumbsDir, `${mediaId}.webp`);
-  const reportFilePath = path.join(reportDir, `${mediaId}.jpg`);
-
-  const originalExt = (options.originalFileName && path.extname(options.originalFileName)) || ".jpg";
-  const originalFilePath = path.join(originalDir, `${mediaId}${originalExt}`);
-
   await fs.writeFile(thumbFilePath, thumbnailBuffer);
-  await fs.writeFile(reportFilePath, reportBuffer);
-  // Store 100% byte-for-byte untouched camera original
-  await fs.writeFile(originalFilePath, inputBuffer);
 
   const thumbnailUrl = `/uploads/thumbs/${albumCode}/${mediaId}.webp`;
-  const reportReadyUrl = `/uploads/report/${albumCode}/${mediaId}.jpg`;
-  const originalUrl = `/uploads/original/${albumCode}/${mediaId}${originalExt}`;
+  const reportReadyUrl = `/api/v1/image-proxy/${mediaId}?type=report`;
 
   return {
     width,
@@ -147,10 +122,31 @@ export async function processAndSaveImage(
     cameraModel,
     thumbnailBuffer,
     thumbnailUrl,
-    reportBuffer,
     reportReadyUrl,
-    originalUrl,
   };
+}
+
+/**
+ * Safety fallback: persist untouched original on local disk ONLY if Google Drive upload fails.
+ */
+export async function saveOriginalFallback(
+  inputBuffer: Buffer,
+  options: ImageProcessingOptions
+): Promise<string> {
+  const { albumCode, mediaId } = options;
+  const baseStorage =
+    options.baseStoragePath ||
+    process.env.LOCAL_MEDIA_STORAGE_PATH ||
+    "./public/uploads";
+
+  const originalDir = path.resolve(baseStorage, "original", albumCode);
+  await fs.mkdir(originalDir, { recursive: true });
+
+  const originalExt = (options.originalFileName && path.extname(options.originalFileName)) || ".jpg";
+  const originalFilePath = path.join(originalDir, `${mediaId}${originalExt}`);
+  await fs.writeFile(originalFilePath, inputBuffer);
+
+  return `/uploads/original/${albumCode}/${mediaId}${originalExt}`;
 }
 
 /**

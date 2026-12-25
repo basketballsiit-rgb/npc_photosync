@@ -172,7 +172,7 @@ export async function POST(req: NextRequest) {
           data: {
             albumId: targetAlbum.id,
             thumbnailWebpUrl: `/uploads/thumbs/${targetAlbum.albumCode}/${m.id}.webp`,
-            reportReadyJpgUrl: `/uploads/report/${targetAlbum.albumCode}/${m.id}.jpg`,
+            reportReadyJpgUrl: `/api/v1/image-proxy/${m.id}?type=report`,
             isFeatured: false, // Reset featured status in new album
           },
         });

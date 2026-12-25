@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import path from "path";
 import fs from "fs/promises";
 import { existsSync } from "fs";
+import { GET as imageProxyGet } from "@/app/api/v1/image-proxy/[mediaId]/route";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,17 @@ export async function GET(
     const filePath = path.resolve(baseUploadPath, subPath);
 
     if (!existsSync(filePath)) {
+      // Dynamic Google Drive fallback for report/, original/, or missing thumbs/
+      const folderType = params.path[0];
+      const fileName = params.path[params.path.length - 1] || "";
+      if (["report", "original", "thumbs"].includes(folderType) && fileName) {
+        const mediaId = fileName.replace(/\.[^/.]+$/, "");
+        const proxyType = folderType === "thumbs" ? "thumb" : folderType === "original" ? "original" : "report";
+        const proxyUrl = new URL(req.url);
+        proxyUrl.searchParams.set("type", proxyType);
+        const proxyReq = new NextRequest(proxyUrl, { headers: req.headers });
+        return imageProxyGet(proxyReq, { params: { mediaId } });
+      }
       return new NextResponse("File Not Found", { status: 404 });
     }
 

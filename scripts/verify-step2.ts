@@ -73,7 +73,7 @@ async function main() {
     processed.reportReadyUrl
   );
 
-  const watermarked = await generateWatermarkedBuffer(processed.reportBuffer);
+  const watermarked = await generateWatermarkedBuffer(processed.reportBuffer || processed.thumbnailBuffer);
   console.log("  - Watermarked buffer size:", watermarked.length, "bytes");
 
   // 3. Gemini Vision AI Service
