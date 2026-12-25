@@ -720,15 +720,24 @@ ${shareUrl}`;
     }
   };
 
+  const MAX_ADD_PREVIEW_THUMBS = 24;
+
   const handleSelectMoreFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
     const fileArr = Array.from(files).filter((f) => f.type.startsWith("image/"));
-    setAddPhotosFiles((prev) => [...prev, ...fileArr]);
+    if (fileArr.length === 0) return;
 
-    const newUrls = fileArr.map((f) => URL.createObjectURL(f));
-    setAddPhotosPreviewUrls((prev) => [...prev, ...newUrls]);
+    setAddPhotosFiles((prev) => [...prev, ...fileArr]);
+    setAddPhotosPreviewUrls((prev) => {
+      const remainingSlots = Math.max(0, MAX_ADD_PREVIEW_THUMBS - prev.length);
+      if (remainingSlots === 0) return prev;
+      const newUrls = fileArr
+        .slice(0, remainingSlots)
+        .map((f) => URL.createObjectURL(f));
+      return [...prev, ...newUrls];
+    });
   };
 
   const handleSubmitAddPhotos = async () => {
@@ -2005,9 +2014,19 @@ ${shareUrl}`;
                 <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 max-h-44 overflow-y-auto p-1 rounded-xl bg-[#0B051B] border border-purple-900/40">
                   {addPhotosPreviewUrls.map((url, idx) => (
                     <div key={idx} className="relative aspect-square rounded-lg overflow-hidden border border-purple-800/40">
-                      <img src={url} alt={`preview_${idx}`} className="w-full h-full object-cover" />
+                      <img src={url} alt={`preview_${idx}`} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                     </div>
                   ))}
+                  {addPhotosFiles.length > addPhotosPreviewUrls.length && (
+                    <div className="aspect-square rounded-lg bg-purple-900/40 border border-pink-500/40 flex flex-col items-center justify-center p-1 text-center">
+                      <span className="text-xs font-black text-pink-300">
+                        +{addPhotosFiles.length - addPhotosPreviewUrls.length}
+                      </span>
+                      <span className="text-[9px] text-purple-200 leading-tight">
+                        รูปพร้อมส่ง
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

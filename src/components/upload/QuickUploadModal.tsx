@@ -362,27 +362,41 @@ export function QuickUploadModal({
     }
   };
 
-  // Handle File Selection
+  // Handle File Selection (Cap browser previews to 24 images so 300+ files never freeze the browser)
+  const MAX_PREVIEW_THUMBS = 24;
+
   const handleFiles = (files: FileList | null) => {
     if (!files) return;
-    const validFiles: File[] = [];
-    const newUrls: string[] = [];
+    const validFiles = Array.from(files).filter((file) =>
+      file.type.startsWith("image/")
+    );
+    if (validFiles.length === 0) return;
 
-    Array.from(files).forEach((file) => {
-      if (file.type.startsWith("image/")) {
-        validFiles.push(file);
-        newUrls.push(URL.createObjectURL(file));
-      }
+    setSelectedFiles((prev) => {
+      const updated = [...prev, ...validFiles];
+      setPreviewUrls((prevUrls) => {
+        const remainingSlots = Math.max(0, MAX_PREVIEW_THUMBS - prevUrls.length);
+        if (remainingSlots === 0) return prevUrls;
+        const extraUrls = validFiles
+          .slice(0, remainingSlots)
+          .map((f) => URL.createObjectURL(f));
+        return [...prevUrls, ...extraUrls];
+      });
+      return updated;
     });
-
-    setSelectedFiles((prev) => [...prev, ...validFiles]);
-    setPreviewUrls((prev) => [...prev, ...newUrls]);
   };
 
   const removeFile = (index: number) => {
-    URL.revokeObjectURL(previewUrls[index]);
-    setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
-    setPreviewUrls((prev) => prev.filter((_, i) => i !== index));
+    setSelectedFiles((prev) => {
+      const nextFiles = prev.filter((_, i) => i !== index);
+      setPreviewUrls((prevUrls) => {
+        prevUrls.forEach((u) => URL.revokeObjectURL(u));
+        return nextFiles
+          .slice(0, MAX_PREVIEW_THUMBS)
+          .map((f) => URL.createObjectURL(f));
+      });
+      return nextFiles;
+    });
   };
 
   // Total Size Calculation
@@ -545,10 +559,15 @@ export function QuickUploadModal({
               await new Promise((r) => setTimeout(r, 1500));
             }
 
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 90000);
+
             const uploadRes = await fetch(apiUrl(`/api/albums/${createdAlbum.id}/upload`), {
               method: "POST",
               body: formData,
+              signal: controller.signal,
             });
+            clearTimeout(timeoutId);
 
             const contentType = uploadRes.headers.get("content-type") || "";
             let uploadData: any;
@@ -1417,6 +1436,8 @@ export function QuickUploadModal({
                       <img
                         src={url}
                         alt="preview"
+                        loading="lazy"
+                        decoding="async"
                         className="h-full w-full object-cover"
                       />
                       <button
@@ -1430,6 +1451,16 @@ export function QuickUploadModal({
                       </button>
                     </div>
                   ))}
+                  {selectedFiles.length > previewUrls.length && (
+                    <div className="aspect-square rounded-xl bg-purple-900/40 border border-pink-500/40 flex flex-col items-center justify-center p-1 text-center">
+                      <span className="text-xs font-black text-pink-300">
+                        +{selectedFiles.length - previewUrls.length}
+                      </span>
+                      <span className="text-[9px] text-purple-200 leading-tight">
+                        รูปพร้อมส่ง
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
