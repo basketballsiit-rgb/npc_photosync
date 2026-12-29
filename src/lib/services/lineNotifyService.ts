@@ -1,7 +1,6 @@
 import { AlbumType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getLineMessagingConfig } from "@/lib/services/systemSettingService";
-import { getValidDriveFolderUrl } from "@/lib/drive-utils";
 
 export interface LineAlbumNotificationPayload {
   albumCode: string;
@@ -12,7 +11,6 @@ export interface LineAlbumNotificationPayload {
   totalSizeBytes?: bigint | number;
   eventDate: Date;
   coverThumbnailUrl?: string | null;
-  driveFolderUrl?: string | null;
   divisionName?: string | null;
   departmentName?: string | null;
   projectCode?: string | null;
@@ -164,8 +162,6 @@ export function buildAlbumFlexMessage(
   }
   const thaiDateStr = formatThaiDate(album.eventDate);
   const sizeStr = formatFileSize(album.totalSizeBytes);
-
-  const validDriveUrl = getValidDriveFolderUrl(album.driveFolderUrl);
 
   // LIFF Share Target Picker URL:
   // Direct link to LINE LIFF app, which prompts user to select groups/friends to send this exact Flex Message
@@ -400,21 +396,6 @@ export function buildAlbumFlexMessage(
             uri: albumPageUrl,
           },
         },
-        ...(validDriveUrl
-          ? [
-              {
-                type: "button" as const,
-                style: "primary" as const,
-                color: "#2563EB",
-                height: "sm" as const,
-                action: {
-                  type: "uri" as const,
-                  label: "📂 เปิดโฟลเดอร์ Google Drive",
-                  uri: validDriveUrl,
-                },
-              },
-            ]
-          : []),
         {
           type: "button",
           style: "primary",

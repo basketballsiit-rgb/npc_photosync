@@ -71,7 +71,6 @@ export async function POST(
         totalSizeBytes: album.totalSizeBytes,
         eventDate: album.eventDate,
         coverThumbnailUrl: coverUrl,
-        driveFolderUrl: album.driveFolderUrl,
         divisionName: album.divisionName,
         departmentName: album.departmentName,
         projectCode: album.project?.projectCode,

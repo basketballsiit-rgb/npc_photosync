@@ -474,7 +474,7 @@ ${validDriveUrl || ""}`;
               </div>
 
               {/* Footer Button (Image 1 style) & QR Code for Image Scans */}
-              <div className="p-3 bg-[#0F172A] space-y-2">
+              <div className="p-3 bg-[#0F172A] space-y-2.5">
                 <a
                   href={shareUrl}
                   target="_blank"
@@ -483,17 +483,6 @@ ${validDriveUrl || ""}`;
                 >
                   🌐 เปิดดูภาพและดาวน์โหลด
                 </a>
-
-                {validDriveUrl && (
-                  <a
-                    href={validDriveUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="w-full py-2 px-4 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-blue-500/20 transition-all text-center"
-                  >
-                    📂 เปิดโฟลเดอร์ Google Drive
-                  </a>
-                )}
 
                 {/* QR Code inside card so recipients in LINE can tap & hold image to open album */}
                 <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2.5">
