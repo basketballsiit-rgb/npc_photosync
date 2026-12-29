@@ -48,6 +48,8 @@ export async function POST(
 
     // Auto-recover Google Drive folder if missing, mock, previously errored, or pending
     let driveFolderId = album.driveFolderId;
+    let currentDriveFolderUrl = album.driveFolderUrl;
+
     if (
       !driveFolderId ||
       driveFolderId.startsWith("mock_") ||
@@ -68,6 +70,7 @@ export async function POST(
           !driveResult.driveFolderId.startsWith("pending_")
         ) {
           driveFolderId = driveResult.driveFolderId;
+          currentDriveFolderUrl = driveResult.driveFolderUrl;
           await prisma.album.update({
             where: { id: album.id },
             data: {
@@ -248,6 +251,7 @@ export async function POST(
           totalSizeBytes: updatedTotalSize,
           eventDate: album.eventDate,
           coverThumbnailUrl: coverUrl,
+          driveFolderUrl: currentDriveFolderUrl,
           divisionName: album.divisionName,
           departmentName: album.departmentName,
           projectCode: album.project?.projectCode,

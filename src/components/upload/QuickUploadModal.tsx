@@ -39,6 +39,7 @@ import {
 } from "@/lib/academic-utils";
 import { showAlert, npcSwal } from "@/lib/sweetalert";
 import { apiUrl, getClientBasePath } from "@/lib/basepath";
+import { getValidDriveFolderUrl } from "@/lib/drive-utils";
 import {
   serializeNewsDescription,
   generateDraftNewsArticle,
@@ -624,10 +625,11 @@ export function QuickUploadModal({
 
       const shareOrigin = typeof window !== "undefined" ? window.location.origin : "";
       const albumShareUrl = `${shareOrigin}${getClientBasePath()}/albums/${albumResult.albumCode}?openExternalBrowser=1`;
+      const validDriveUrl = getValidDriveFolderUrl(albumResult.driveFolderUrl);
       const eventDateStr = albumResult.eventDate ? albumResult.eventDate.slice(0, 10) : "";
-      const lineShareMsg = `📢 [คลังภาพกิจกรรม วช.น่าน]\n📌 ${albumResult.title}\n📅 วันที่: ${eventDateStr}\n📸 จำนวน: ${filesCount} ภาพ\n🌐 เปิดดูภาพและดาวน์โหลด:\n${albumShareUrl}\nhttps://service.npc.ac.th/`;
+      const lineShareMsg = `📢 [คลังภาพกิจกรรม วช.น่าน]\n📌 ${albumResult.title}\n📅 วันที่: ${eventDateStr}\n📸 จำนวน: ${filesCount} ภาพ\n🌐 เปิดดูภาพและดาวน์โหลด:\n${albumShareUrl}${validDriveUrl ? `\n📂 โฟลเดอร์ Google Drive (ต้นฉบับ):\n${validDriveUrl}` : ""}\nhttps://service.npc.ac.th/`;
       const isMobileClient = typeof navigator !== "undefined" && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-      const textForWebShare = `📢 [คลังภาพกิจกรรม วช.น่าน]\n📌 ${albumResult.title}\n📅 วันที่: ${eventDateStr}\n📸 จำนวน: ${filesCount} ภาพ\n🌐 เปิดดูภาพและดาวน์โหลด:`;
+      const textForWebShare = `📢 [คลังภาพกิจกรรม วช.น่าน]\n📌 ${albumResult.title}\n📅 วันที่: ${eventDateStr}\n📸 จำนวน: ${filesCount} ภาพ${validDriveUrl ? `\n📂 Google Drive (ต้นฉบับ):\n${validDriveUrl}` : ""}\n🌐 เปิดดูภาพและดาวน์โหลด:`;
       const lineDirectShareLink = isMobileClient
         ? `https://line.me/R/msg/text/?${encodeURIComponent(lineShareMsg)}`
         : `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(albumShareUrl)}&text=${encodeURIComponent(textForWebShare)}`;
@@ -670,7 +672,7 @@ export function QuickUploadModal({
             <div style="margin-bottom: 6px;"><strong style="color: #f472b6;">📌 ชื่อกิจกรรม:</strong> ${albumResult.title}</div>
             <div style="margin-bottom: 6px;"><strong style="color: #f472b6;">🏷️ รหัสอัลบั้ม:</strong> <span style="color: #fb7185; font-family: monospace; font-weight: bold;">${albumResult.albumCode}</span></div>
             <div style="margin-bottom: 6px;"><strong style="color: #f472b6;">🖼️ จำนวนรูปภาพ:</strong> <span style="color: #34d399; font-weight: bold;">${filesCount} รูป</span></div>
-            <div style="margin-bottom: 6px;"><strong style="color: #f472b6;">☁️ Google Drive:</strong> สำรองไฟล์ต้นฉบับ 100% เรียบร้อย</div>
+            <div style="margin-bottom: 6px;"><strong style="color: #f472b6;">☁️ Google Drive:</strong> สำรองไฟล์ต้นฉบับ 100% เรียบร้อย${validDriveUrl ? ` • <a href="${validDriveUrl}" target="_blank" rel="noopener noreferrer" style="color: #60a5fa; text-decoration: underline;">เปิดโฟลเดอร์ Drive</a>` : ""}</div>
             <div><strong style="color: #f472b6;">💬 แจ้งเตือน LINE:</strong> ${lineHtmlStatus}</div>
           </div>
         `,

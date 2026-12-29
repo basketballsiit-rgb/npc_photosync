@@ -43,6 +43,7 @@ import { showAlert, npcSwal } from "@/lib/sweetalert";
 import LineShareModal from "@/components/gallery/LineShareModal";
 import { MovePhotoModal } from "@/components/admin/MovePhotoModal";
 import { parseNewsDescription, formatSocialShareText } from "@/lib/news-utils";
+import { getValidDriveFolderUrl } from "@/lib/drive-utils";
 
 interface MediaItem {
   id: string;
@@ -100,6 +101,7 @@ export default function AlbumDetailPage() {
   const [isLinkModalOpen, setIsLinkModalOpen] = useState(false);
   const [isDownloadingZip, setIsDownloadingZip] = useState(false);
   const [copySuccess, setCopySuccess] = useState(false);
+  const [driveCopySuccess, setDriveCopySuccess] = useState(false);
   const [isAddPhotosModalOpen, setIsAddPhotosModalOpen] = useState(false);
   const [addPhotosFiles, setAddPhotosFiles] = useState<File[]>([]);
   const [addPhotosPreviewUrls, setAddPhotosPreviewUrls] = useState<string[]>([]);
@@ -633,6 +635,20 @@ export default function AlbumDetailPage() {
     setTimeout(() => setCopySuccess(false), 2000);
   };
 
+  // Copy Google Drive folder URL
+  const copyDriveLink = async () => {
+    const validDriveUrl = getValidDriveFolderUrl(album?.driveFolderUrl);
+    if (!validDriveUrl) return;
+    try {
+      await navigator.clipboard.writeText(validDriveUrl);
+      setDriveCopySuccess(true);
+      showAlert.toast("คัดลอกลิงก์โฟลเดอร์ Google Drive แล้ว", "success");
+      setTimeout(() => setDriveCopySuccess(false), 2000);
+    } catch {
+      showAlert.error("ไม่สามารถคัดลอกลิงก์ Google Drive ได้", "กรุณาลองใหม่อีกครั้ง");
+    }
+  };
+
   // Copy news formatted for Facebook / LINE
   const handleCopyNewsForSocial = () => {
     if (!album) return;
@@ -640,7 +656,8 @@ export default function AlbumDetailPage() {
       { ...news5w1h, fullNews: newsFullText },
       album.title,
       typeof window !== "undefined" ? window.location.href : "",
-      album.eventDate
+      album.eventDate,
+      album.driveFolderUrl
     );
     navigator.clipboard.writeText(textToCopy);
     showAlert.toast("คัดลอกข้อความข่าวสำหรับ Facebook/LINE แล้ว", "success");
@@ -653,18 +670,19 @@ export default function AlbumDetailPage() {
     const shareUrl = currentUrl.includes("openExternalBrowser=1")
       ? currentUrl
       : `${currentUrl}${currentUrl.includes("?") ? "&" : "?"}openExternalBrowser=1`;
+    const validDriveUrl = getValidDriveFolderUrl(album.driveFolderUrl);
     const eventDateStr = album.eventDate ? album.eventDate.slice(0, 10) : "";
     const message = `📢 [คลังภาพกิจกรรม วช.น่าน]
 📌 ${album.title}
 📅 วันที่: ${eventDateStr}
 📸 จำนวน: ${album.photoCount} ภาพ
 🌐 เปิดดูภาพและดาวน์โหลด:
-${shareUrl}`;
+${shareUrl}${validDriveUrl ? `\n📂 โฟลเดอร์ Google Drive (ต้นฉบับ):\n${validDriveUrl}` : ""}`;
 
     const textForWebShare = `📢 [คลังภาพกิจกรรม วช.น่าน]
 📌 ${album.title}
 📅 วันที่: ${eventDateStr}
-📸 จำนวน: ${album.photoCount} ภาพ
+📸 จำนวน: ${album.photoCount} ภาพ${validDriveUrl ? `\n📂 Google Drive (ต้นฉบับ):\n${validDriveUrl}` : ""}
 🌐 เปิดดูภาพและดาวน์โหลด:`;
     const lineWebShareUrl = `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(textForWebShare)}`;
 
@@ -1137,16 +1155,67 @@ ${shareUrl}`;
                 </span>
               </div>
 
-              {/* Shared Drive Path */}
-              {album.drivePathDisplay && (
-                <div className="flex items-center gap-2 rounded-2xl bg-[#11072B]/80 p-2.5 text-[11px] font-mono text-purple-300 border border-purple-800/50">
-                  <HardDrive className="h-4 w-4 text-cyan-400 shrink-0" />
-                  <span className="text-purple-400/70">Google Drive:</span>
-                  <span className="text-cyan-300 truncate font-semibold">
-                    {album.drivePathDisplay}
-                  </span>
-                </div>
-              )}
+              {/* Shared Drive Path & Share Actions */}
+              {(() => {
+                const validDriveUrl = getValidDriveFolderUrl(album.driveFolderUrl);
+                if (!album.drivePathDisplay && !validDriveUrl) return null;
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#11072B]/80 p-2.5 text-[11px] font-mono text-purple-300 border border-purple-800/50">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <HardDrive className="h-4 w-4 text-cyan-400 shrink-0" />
+                      <span className="text-purple-400/70 shrink-0">Google Drive:</span>
+                      {validDriveUrl ? (
+                        <a
+                          href={validDriveUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-cyan-300 hover:text-cyan-200 underline decoration-cyan-500/40 truncate font-semibold"
+                          title={validDriveUrl}
+                        >
+                          {album.drivePathDisplay || validDriveUrl}
+                        </a>
+                      ) : (
+                        <span className="text-cyan-300 truncate font-semibold">
+                          {album.drivePathDisplay}
+                        </span>
+                      )}
+                    </div>
+
+                    {validDriveUrl && (
+                      <div className="flex items-center gap-1.5 shrink-0 font-sans">
+                        <button
+                          type="button"
+                          onClick={copyDriveLink}
+                          className="flex items-center gap-1 rounded-full border border-blue-500/40 bg-blue-500/15 px-2.5 py-1 text-[10px] font-bold text-blue-200 hover:bg-blue-500/25 transition-colors"
+                          title="คัดลอกลิงก์โฟลเดอร์ Google Drive"
+                        >
+                          {driveCopySuccess ? (
+                            <>
+                              <CheckCircle2 className="h-3 w-3 text-emerald-400" />
+                              <span className="text-emerald-300">คัดลอกแล้ว</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" />
+                              <span>คัดลอกลิงก์</span>
+                            </>
+                          )}
+                        </button>
+                        <a
+                          href={validDriveUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-1 rounded-full border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 text-[10px] font-bold text-cyan-200 hover:bg-cyan-500/25 transition-colors"
+                          title="เปิดโฟลเดอร์ Google Drive ในแท็บใหม่"
+                        >
+                          <ExternalLink className="h-3 w-3" />
+                          <span>เปิด Drive</span>
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Quick Actions Panel */}
@@ -1207,6 +1276,27 @@ ${shareUrl}`;
                   </>
                 )}
               </button>
+
+              {/* Share Google Drive Link Button */}
+              {getValidDriveFolderUrl(album.driveFolderUrl) && (
+                <button
+                  onClick={copyDriveLink}
+                  className="flex items-center justify-center gap-2 rounded-full border border-blue-500/40 bg-blue-500/15 px-4 py-2.5 text-xs font-bold text-blue-200 hover:bg-blue-500/25 transition-colors"
+                  title="คัดลอกลิงก์โฟลเดอร์ Google Drive ที่เก็บไฟล์ต้นฉบับ"
+                >
+                  {driveCopySuccess ? (
+                    <>
+                      <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                      <span className="text-emerald-300">คัดลอกลิงก์ Drive แล้ว!</span>
+                    </>
+                  ) : (
+                    <>
+                      <HardDrive className="h-4 w-4 text-blue-400" />
+                      <span>แชร์ลิงก์ Google Drive</span>
+                    </>
+                  )}
+                </button>
+              )}
             </div>
           </div>
         </section>
@@ -1896,7 +1986,7 @@ ${shareUrl}`;
               </div>
             </div>
 
-            <div className="flex items-center justify-center gap-2 pt-2">
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
               <button
                 onClick={() => window.print()}
                 className="flex items-center gap-1.5 rounded-full border border-purple-700/60 bg-[#1E0F4B] px-4 py-2 text-xs font-semibold text-purple-200 hover:bg-[#281464] hover:text-white transition-all"
@@ -1911,6 +2001,15 @@ ${shareUrl}`;
                 <Copy className="h-4 w-4" />
                 <span>คัดลอกลิงก์</span>
               </button>
+              {getValidDriveFolderUrl(album.driveFolderUrl) && (
+                <button
+                  onClick={copyDriveLink}
+                  className="flex items-center gap-1.5 rounded-full border border-blue-500/40 bg-blue-500/20 px-4 py-2 text-xs font-bold text-blue-200 hover:bg-blue-500/30 transition-all"
+                >
+                  <HardDrive className="h-4 w-4" />
+                  <span>{driveCopySuccess ? "คัดลอกลิงก์ Drive แล้ว!" : "คัดลอกลิงก์ Drive"}</span>
+                </button>
+              )}
             </div>
           </div>
         </div>

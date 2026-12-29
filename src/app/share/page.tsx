@@ -4,6 +4,7 @@ import { useEffect, useState, Suspense, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import Script from "next/script";
 import { apiUrl, getClientBasePath } from "@/lib/basepath";
+import { getValidDriveFolderUrl } from "@/lib/drive-utils";
 
 declare global {
   interface Window {
@@ -22,6 +23,7 @@ function ShareContent() {
     title: string;
     albumCode: string;
     coverThumbnailUrl?: string;
+    driveFolderUrl?: string | null;
     photoCount?: number;
   } | null>(null);
   const [flexPayload, setFlexPayload] = useState<any>(null);
@@ -282,6 +284,16 @@ function ShareContent() {
             >
               🌐 เปิดดูภาพและดาวน์โหลดใน PhotoSync
             </a>
+            {getValidDriveFolderUrl(albumData?.driveFolderUrl) && (
+              <a
+                href={getValidDriveFolderUrl(albumData?.driveFolderUrl)!}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-blue-400 hover:text-blue-300 underline py-1 transition-colors"
+              >
+                📂 เปิดโฟลเดอร์ Google Drive (ไฟล์ต้นฉบับ)
+              </a>
+            )}
             <button
               type="button"
               onClick={() => {

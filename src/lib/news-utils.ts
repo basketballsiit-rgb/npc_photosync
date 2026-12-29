@@ -1,3 +1,5 @@
+import { getValidDriveFolderUrl } from "@/lib/drive-utils";
+
 /**
  * 5W1H Journalism & PR News Utilities for Nan Polytechnic College
  * ตามหลักการเขียนข่าวประชาสัมพันธ์: ใคร (Who), ทำอะไร (What), ที่ไหน (Where),
@@ -297,7 +299,8 @@ export function formatSocialShareText(
   news: News5W1H,
   albumTitle: string,
   albumUrl: string,
-  eventDate?: string | Date
+  eventDate?: string | Date,
+  driveFolderUrl?: string | null
 ): string {
   let dateText = news.when.trim();
   if (!dateText && eventDate) {
@@ -311,6 +314,8 @@ export function formatSocialShareText(
     }
   }
 
+  const validDriveUrl = getValidDriveFolderUrl(driveFolderUrl);
+
   return `📢 ข่าวประชาสัมพันธ์ วิทยาลัยสารพัดช่างน่าน
 📌 เรื่อง: ${albumTitle}
 📅 วันที่: ${dateText || "ตามประกาศวิทยาลัย"}
@@ -323,7 +328,7 @@ export function formatSocialShareText(
 
 ${news.fullNews ? `\n📖 รายละเอียดข่าว:\n${news.fullNews}\n` : ""}
 🌐 ชมภาพกิจกรรมความละเอียดสูง (ต้นฉบับ 100%):
-${albumUrl}
+${albumUrl}${validDriveUrl ? `\n\n📂 โฟลเดอร์ Google Drive (ไฟล์ต้นฉบับ):\n${validDriveUrl}` : ""}
 
 #วิทยาลัยสารพัดช่างน่าน #NPCPhotoSync #อาชีวศึกษา #เรียนดีมีความสุข`;
 }

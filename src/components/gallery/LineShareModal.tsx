@@ -15,10 +15,13 @@ import {
   Calendar,
   Camera,
   Building2,
+  FolderOpen,
+  HardDrive,
 } from "lucide-react";
 import { toPng, toBlob } from "html-to-image";
 import { showAlert } from "@/lib/sweetalert";
 import { AlbumType } from "@prisma/client";
+import { getValidDriveFolderUrl } from "@/lib/drive-utils";
 
 interface LineShareModalProps {
   isOpen: boolean;
@@ -32,6 +35,8 @@ interface LineShareModalProps {
     albumType: AlbumType;
     divisionName: string;
     departmentName?: string | null;
+    driveFolderUrl?: string | null;
+    drivePathDisplay?: string | null;
     photoCount: number;
     totalSizeBytes: number | bigint;
     project?: {
@@ -111,8 +116,12 @@ export default function LineShareModal({
   const [isCopiedImage, setIsCopiedImage] = useState(false);
   const [isCopiedText, setIsCopiedText] = useState(false);
   const [isCopiedLinkOnly, setIsCopiedLinkOnly] = useState(false);
+  const [isCopiedDriveLink, setIsCopiedDriveLink] = useState(false);
+  const [includeDriveLink, setIncludeDriveLink] = useState(true);
 
   if (!isOpen) return null;
+
+  const validDriveUrl = getValidDriveFolderUrl(album.driveFolderUrl);
 
   const basePath =
     typeof window !== "undefined" &&
@@ -155,6 +164,11 @@ export default function LineShareModal({
       "https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=1200&auto=format&fit=crop&q=80";
   }
 
+  const driveTextSection =
+    validDriveUrl && includeDriveLink
+      ? `\n📂 โฟลเดอร์ Google Drive (ไฟล์ต้นฉบับ):\n${validDriveUrl}`
+      : "";
+
   // Summary Text with URL (For clipboard copy & direct mobile app share)
   const summaryText = `📢 [คลังภาพกิจกรรม วช.น่าน]
 📌 ${album.title}
@@ -162,7 +176,7 @@ export default function LineShareModal({
 📸 จำนวน: ${album.photoCount} ภาพ (${sizeStr})
 🏛️ หน่วยงาน: ${album.divisionName}${album.departmentName ? ` (${album.departmentName})` : ""}
 ${album.project ? `🔗 โครงการ: ${album.project.projectCode} ${album.project.projectName}\n` : ""}🌐 เปิดดูภาพและดาวน์โหลด:
-${shareUrl}`;
+${shareUrl}${driveTextSection}`;
 
   // Summary Text without URL (For LINE Web Share plugin, because LINE auto-appends the `url` parameter to the end)
   const summaryTextForWebShare = `📢 [คลังภาพกิจกรรม วช.น่าน]
@@ -170,7 +184,15 @@ ${shareUrl}`;
 📅 วันที่: ${thaiDateStr}
 📸 จำนวน: ${album.photoCount} ภาพ (${sizeStr})
 🏛️ หน่วยงาน: ${album.divisionName}${album.departmentName ? ` (${album.departmentName})` : ""}
-${album.project ? `🔗 โครงการ: ${album.project.projectCode} ${album.project.projectName}\n` : ""}🌐 เปิดดูภาพและดาวน์โหลด:`;
+${album.project ? `🔗 โครงการ: ${album.project.projectCode} ${album.project.projectName}\n` : ""}${validDriveUrl && includeDriveLink ? `📂 Google Drive (ไฟล์ต้นฉบับ):\n${validDriveUrl}\n` : ""}🌐 เปิดดูภาพและดาวน์โหลด:`;
+
+  // Summary Text specifically for sharing the Google Drive folder link directly
+  const driveOnlySummaryText = `📂 [ไฟล์ภาพต้นฉบับ Google Drive - วช.น่าน]
+📌 ${album.title}
+📅 วันที่: ${thaiDateStr}
+📸 จำนวน: ${album.photoCount} ภาพ (${sizeStr})
+${album.project ? `🔗 โครงการ: ${album.project.projectCode} ${album.project.projectName}\n` : ""}📂 เปิดโฟลเดอร์ Google Drive:
+${validDriveUrl || ""}`;
 
   // 1. Copy Card as Image to Clipboard (Instant Ctrl+V into LINE)
   const handleCopyCardImage = async () => {
@@ -279,6 +301,35 @@ ${album.project ? `🔗 โครงการ: ${album.project.projectCode} ${al
       setTimeout(() => setIsCopiedText(false), 2500);
     } catch {
       showAlert.error("ไม่สามารถคัดลอกข้อความได้", "กรุณาลองใหม่อีกครั้ง");
+    }
+  };
+
+  // 6. Copy Google Drive Folder URL
+  const handleCopyDriveLink = async () => {
+    if (!validDriveUrl) return;
+    try {
+      await navigator.clipboard.writeText(validDriveUrl);
+      setIsCopiedDriveLink(true);
+      showAlert.toast("คัดลอกลิงก์โฟลเดอร์ Google Drive เรียบร้อยแล้ว! 📂", "success");
+      setTimeout(() => setIsCopiedDriveLink(false), 2500);
+    } catch {
+      showAlert.error("ไม่สามารถคัดลอกลิงก์ Google Drive ได้", "กรุณาลองใหม่อีกครั้ง");
+    }
+  };
+
+  // 7. Share Google Drive Link directly to LINE
+  const handleShareDriveToLine = () => {
+    if (!validDriveUrl) return;
+    const isMobile =
+      typeof navigator !== "undefined" &&
+      /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+
+    if (isMobile) {
+      window.location.href = `https://line.me/R/msg/text/?${encodeURIComponent(driveOnlySummaryText)}`;
+    } else {
+      const textBeforeUrl = driveOnlySummaryText.replace(/\n[^\n]*$/, "");
+      const lineWebShareUrl = `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(validDriveUrl)}&text=${encodeURIComponent(textBeforeUrl)}`;
+      window.open(lineWebShareUrl, "_blank");
     }
   };
 
@@ -423,7 +474,7 @@ ${album.project ? `🔗 โครงการ: ${album.project.projectCode} ${al
               </div>
 
               {/* Footer Button (Image 1 style) & QR Code for Image Scans */}
-              <div className="p-3 bg-[#0F172A] space-y-2.5">
+              <div className="p-3 bg-[#0F172A] space-y-2">
                 <a
                   href={shareUrl}
                   target="_blank"
@@ -432,6 +483,17 @@ ${album.project ? `🔗 โครงการ: ${album.project.projectCode} ${al
                 >
                   🌐 เปิดดูภาพและดาวน์โหลด
                 </a>
+
+                {validDriveUrl && (
+                  <a
+                    href={validDriveUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="w-full py-2 px-4 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-blue-500/20 transition-all text-center"
+                  >
+                    📂 เปิดโฟลเดอร์ Google Drive
+                  </a>
+                )}
 
                 {/* QR Code inside card so recipients in LINE can tap & hold image to open album */}
                 <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2.5">
@@ -489,6 +551,90 @@ ${album.project ? `🔗 โครงการ: ${album.project.projectCode} ${al
                 <span>↗️ กดเลือกกลุ่ม LINE เพื่อส่งต่อการ์ด Flex Message</span>
               </a>
             </div>
+
+            {/* Action: Share via Google Drive Folder Link */}
+            {validDriveUrl && (
+              <div className="rounded-2xl border border-blue-500/40 bg-blue-950/25 p-4 space-y-3">
+                <div className="flex items-start gap-2.5">
+                  <div className="p-2 rounded-xl bg-blue-500/20 text-blue-400 mt-0.5 shrink-0">
+                    <HardDrive className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                      แชร์ลิงก์โฟลเดอร์ Google Drive
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 font-bold border border-blue-500/30">
+                        ต้นฉบับ 100%
+                      </span>
+                    </h4>
+                    <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                      ส่งลิงก์โฟลเดอร์ Google Drive ที่เก็บไฟล์ภาพต้นฉบับของอัลบั้มนี้โดยตรง
+                    </p>
+                    {album.drivePathDisplay && (
+                      <p className="text-[10px] text-blue-300/80 font-mono truncate mt-1">
+                        {album.drivePathDisplay}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="p-2 rounded-lg bg-slate-950/70 border border-blue-500/20 text-[10px] text-blue-200/80 font-mono truncate select-all">
+                  {validDriveUrl}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyDriveLink}
+                    className="py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-blue-500/20 transition-all active:scale-[0.98]"
+                  >
+                    {isCopiedDriveLink ? (
+                      <>
+                        <Check className="h-4 w-4 text-emerald-300" />
+                        <span>คัดลอกลิงก์แล้ว!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-4 w-4" />
+                        <span>คัดลอกลิงก์ Drive</span>
+                      </>
+                    )}
+                  </button>
+
+                  <a
+                    href={validDriveUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="py-2.5 px-3 rounded-xl border border-blue-400/40 bg-blue-500/10 hover:bg-blue-500/20 text-blue-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
+                  >
+                    <FolderOpen className="h-4 w-4" />
+                    <span>เปิดโฟลเดอร์ Drive</span>
+                  </a>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleShareDriveToLine}
+                  className="w-full py-2 px-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 font-semibold text-xs flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  <span>แชร์ลิงก์ Google Drive เข้า LINE</span>
+                </button>
+
+                <label className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none pt-0.5">
+                  <input
+                    type="checkbox"
+                    checked={includeDriveLink}
+                    onChange={(e) => setIncludeDriveLink(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-blue-500/50 bg-slate-900 accent-blue-500"
+                  />
+                  <span>แนบลิงก์ Google Drive ในข้อความสรุปด้านล่างอัตโนมัติ</span>
+                </label>
+
+                <p className="text-[10px] text-amber-300/80 leading-relaxed">
+                  หมายเหตุ: ผู้รับจะเปิดไฟล์ได้ต้องมีสิทธิ์เข้าถึงโฟลเดอร์ Google Drive (ตั้งค่าเป็น &ldquo;ทุกคนที่มีลิงก์ดูได้&rdquo; หากแชร์ให้บุคคลภายนอก)
+                </p>
+              </div>
+            )}
 
             {/* Secondary Action: Open & Share via LINE App / Web Share */}
             <div className="rounded-2xl border border-slate-700/60 bg-slate-900/40 p-4 space-y-3">
@@ -606,7 +752,7 @@ ${album.project ? `🔗 โครงการ: ${album.project.projectCode} ${al
               </div>
 
               {/* Text Preview box */}
-              <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 text-[11px] text-slate-400 font-mono leading-relaxed max-h-24 overflow-y-auto whitespace-pre-wrap select-all">
+              <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 text-[11px] text-slate-400 font-mono leading-relaxed max-h-32 overflow-y-auto whitespace-pre-wrap select-all">
                 {summaryText}
               </div>
             </div>
