@@ -44,6 +44,7 @@ import LineShareModal from "@/components/gallery/LineShareModal";
 import { MovePhotoModal } from "@/components/admin/MovePhotoModal";
 import { parseNewsDescription, formatSocialShareText } from "@/lib/news-utils";
 import { getValidDriveFolderUrl } from "@/lib/drive-utils";
+import { normalizeBuddhistEraDate, normalizeBuddhistEraYear } from "@/lib/date-utils";
 
 interface MediaItem {
   id: string;
@@ -246,8 +247,9 @@ export default function AlbumDetailPage() {
     const dateStr = media.capturedAt || media.createdAt;
     if (!dateStr) return "no-date";
     try {
-      const d = new Date(dateStr);
-      if (isNaN(d.getTime())) return "no-date";
+      const rawDate = new Date(dateStr);
+      if (isNaN(rawDate.getTime())) return "no-date";
+      const d = normalizeBuddhistEraDate(rawDate);
       const formatter = new Intl.DateTimeFormat("en-CA", {
         timeZone: "Asia/Bangkok",
         year: "numeric",
@@ -263,7 +265,8 @@ export default function AlbumDetailPage() {
   const formatThaiDateHeading = (dateKey: string): string => {
     if (!dateKey || dateKey === "no-date") return "ภาพไม่ระบุวันที่";
     try {
-      const [year, month, day] = dateKey.split("-").map(Number);
+      const [rawYear, month, day] = dateKey.split("-").map(Number);
+      const year = normalizeBuddhistEraYear(rawYear);
       const date = new Date(year, month - 1, day);
       const dayNames = [
         "วันอาทิตย์", "วันจันทร์", "วันอังคาร", "วันพุธ",
@@ -285,7 +288,8 @@ export default function AlbumDetailPage() {
   const formatThaiDateShort = (dateKey: string): string => {
     if (!dateKey || dateKey === "no-date") return "ไม่ระบุวันที่";
     try {
-      const [year, month, day] = dateKey.split("-").map(Number);
+      const [rawYear, month, day] = dateKey.split("-").map(Number);
+      const year = normalizeBuddhistEraYear(rawYear);
       const monthShort = [
         "ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.",
         "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค.",
@@ -873,7 +877,7 @@ ${shareUrl}${validDriveUrl ? `\n📂 โฟลเดอร์ Google Drive (ต�
   };
 
   const formatThaiDate = (dateStr: string) => {
-    const d = new Date(dateStr);
+    const d = normalizeBuddhistEraDate(new Date(dateStr));
     const months = [
       "ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.",
       "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค.",

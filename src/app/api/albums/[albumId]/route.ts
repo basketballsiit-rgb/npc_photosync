@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { normalizeBuddhistEraDate } from "@/lib/date-utils";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +63,7 @@ export async function GET(
         totalSizeBytes: Number(album.totalSizeBytes),
         mediaFiles: album.mediaFiles.map((m) => ({
           ...m,
+          capturedAt: m.capturedAt ? normalizeBuddhistEraDate(m.capturedAt) : null,
           fileSizeBytes: Number(m.fileSizeBytes),
         })),
       },

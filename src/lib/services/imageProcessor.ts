@@ -2,6 +2,7 @@ import sharp from "sharp";
 import exifReader from "exif-reader";
 import path from "path";
 import fs from "fs/promises";
+import { parseExifDateToCE } from "@/lib/date-utils";
 
 // Prevent sharp/libvips from retaining large native image buffers in RAM
 sharp.cache(false);
@@ -70,15 +71,7 @@ export async function processAndSaveImage(
         parsed?.Photo?.DateTimeOriginal ||
         parsed?.image?.ModifyDate;
 
-      if (rawDate instanceof Date) {
-        capturedAt = rawDate;
-      } else if (typeof rawDate === "string") {
-        const standardDateStr = rawDate.replace(/^(\d{4}):(\d{2}):(\d{2})/, "$1-$2-$3");
-        const parsedDate = new Date(standardDateStr);
-        if (!isNaN(parsedDate.getTime())) {
-          capturedAt = parsedDate;
-        }
-      }
+      capturedAt = parseExifDateToCE(rawDate);
     } catch (exifErr) {
       // Non-fatal if EXIF is missing or malformed
       console.warn(`Could not parse EXIF for media ${mediaId}:`, exifErr);
